@@ -1099,7 +1099,9 @@ ul.prev .muted{color:var(--muted);font-size:11px}
       <div class="tkbar">
         <select id="engFornServ" class="tksel"><option value="">Todos os serviços</option></select>
         <select id="engFornReg" class="tksel"><option value="">Todas as regiões</option></select>
+        <select id="engFornSit" class="tksel"><option value="">Toda disponibilidade</option><option value="vaga">Com vaga livre</option><option value="lot">Lotado</option><option value="def">Cota a definir</option></select>
         <span id="engFornCount" class="tkcount"></span>
+        <button type="button" class="pjf-btn" id="engFornPdf" style="font-size:12px">⬇ PDF do status</button>
       </div>
       <div class="tkwrap">
         <table class="tktab">
@@ -5111,8 +5113,23 @@ function engSituacaoForn(x){
   return [engPill("Disponível","ok"),"ok"];
 }
 function engNotaTxt(n){ return n==null?'<span style="color:var(--muted)">sem nota</span>':'<b style="color:'+(n<3.5?"var(--red)":"var(--ink)")+'">'+engNum(n,1)+'</b> <span style="color:var(--amber)">★</span>'; }
+/* disponibilidade pela capacidade: vaga livre no total, lotado, ou sem máximo de obras definido */
+function engDispForn(x){ var t=x.tot||{}; if(t.max_obras_total==null||t.slots_livres_total==null) return "def"; return Number(t.slots_livres_total)>0?"vaga":"lot"; }
+/* fornecedores na lista: os ativos (excluído com histórico fica inativo, fora da lista) */
+function engFornAtivos(){ return ENG.d.forn.filter(function(f){ return f.ativo!==false; }); }
+/* lista filtrada pela barra (serviço, região, situação), usada na tabela e no PDF */
+function engFornFiltrados(todos){
+  var fs=KEY(document.getElementById("engFornServ").value), fr=document.getElementById("engFornReg").value;
+  var fsit=(document.getElementById("engFornSit")||{}).value||"";
+  return todos.filter(function(x){
+    if(fs && !x.serv.some(function(s){ return KEY(s)===fs; })) return false;
+    if(fr && x.reg.indexOf(fr)<0) return false;
+    if(fsit && engDispForn(x)!==fsit) return false;
+    return true;
+  }).sort(function(a,b){ return txt(a.f.empresa).localeCompare(txt(b.f.empresa),"pt"); });
+}
 function engRenderForn(){
-  var todos=ENG.d.forn.map(engFornInfo);
+  var todos=engFornAtivos().map(engFornInfo);
   var notas=todos.filter(function(x){ return x.nota!=null; });
   var slots=0, obras=0; todos.forEach(function(x){ slots+=Number(x.tot.slots_livres_total)||0; obras+=Number(x.tot.obras_ativas_total)||0; });
   document.getElementById("engFornCards").innerHTML=[
@@ -5133,12 +5150,7 @@ function engRenderForn(){
       '<div class="lbl">'+engNum(lv,1)+' slot(s) livre(s) · '+uniq(ls.map(function(x){ return x.fornecedor_id; })).length+' fornecedor(es)</div></div></div>';
   }).join("");
 
-  var fs=KEY(document.getElementById("engFornServ").value), fr=document.getElementById("engFornReg").value;
-  var L=todos.filter(function(x){
-    if(fs && !x.serv.some(function(s){ return KEY(s)===fs; })) return false;
-    if(fr && x.reg.indexOf(fr)<0) return false;
-    return true;
-  }).sort(function(a,b){ return txt(a.f.empresa).localeCompare(txt(b.f.empresa),"pt"); });
+  var L=engFornFiltrados(todos);
   document.getElementById("engFornCount").textContent=L.length+" fornecedor"+(L.length!==1?"es":"");
   document.getElementById("engFornVazio").style.display=L.length?"none":"block";
   var body=document.getElementById("engFornBody");
@@ -5894,7 +5906,8 @@ function estProjeto(){
   [].forEach.call(document.querySelectorAll("#engAbas button"),function(b){ b.addEventListener("click",function(){ ENG.aba=b.dataset.eng; engRender(); }); });
   [].forEach.call(document.querySelectorAll("#simAbas button"),function(b){ b.addEventListener("click",function(){ SIM.aba=b.dataset.sim; simRender(); }); });
   ["engOrcOrigem","engOrcRegiao","engOrcTipo","engOrcPadrao"].forEach(function(id){ document.getElementById(id).addEventListener("change",engRenderOrc); });
-  ["engFornServ","engFornReg"].forEach(function(id){ document.getElementById(id).addEventListener("change",engRenderForn); });
+  ["engFornServ","engFornReg","engFornSit"].forEach(function(id){ document.getElementById(id).addEventListener("change",engRenderForn); });
+  document.getElementById("engFornPdf").addEventListener("click",function(){ engGarantir(engFornPdf); });
   document.getElementById("engDrvSt").addEventListener("change",function(){ if(ENG.carregado) engRenderDrive(); });
   ["engOcUnid","engOcSt"].forEach(function(id){ document.getElementById(id).addEventListener("change",engRenderOc); });
   document.getElementById("engOcNovo").addEventListener("click",engOcFormAbrir);
@@ -6260,8 +6273,87 @@ engRenderObras=function(){
 /* fichas de fornecedor e de orçamento ganham o botão Editar */
 var _engAbrirFornBase=engAbrirForn;
 engAbrirForn=function(id){ _engAbrirFornBase(id);
-  document.getElementById("pjFichaBody").insertAdjacentHTML("beforeend",'<div class="pjf-acts" style="margin-top:16px"><button class="pjf-btn prim" id="engBtEdForn">Editar fornecedor</button></div>');
-  document.getElementById("engBtEdForn").onclick=function(){ engEditarForn(id); }; };
+  document.getElementById("pjFichaBody").insertAdjacentHTML("beforeend",'<div class="pjf-acts" style="margin-top:16px"><button class="pjf-btn prim" id="engBtEdForn">Editar fornecedor</button>'+
+    '<button class="pjf-btn" id="engBtExForn" style="color:var(--red);border-color:var(--red)">Excluir fornecedor</button></div>');
+  document.getElementById("engBtEdForn").onclick=function(){ engEditarForn(id); };
+  document.getElementById("engBtExForn").onclick=function(){ engExcluirForn(id,this); }; };
+
+/* excluir fornecedor: sem histórico, apaga de vez; com orçamentos, obras ou ocorrências, sai da lista (inativo) e o histórico fica */
+async function engExcluirForn(id,btn){
+  var f=ENG.d.forn.find(function(x){ return String(x.id)===String(id); }); if(!f) return;
+  var nOrc=ENG.d.orc.filter(function(o){ return String(o.fornecedor_id)===String(id); }).length;
+  var nObra=ENG.d.obraForn.filter(function(o){ return String(o.fornecedor_id)===String(id); }).length;
+  var nOc=ENG.d.oc.filter(function(o){ return String(o.fornecedor_id)===String(id); }).length;
+  var temHist=nOrc+nObra+nOc>0;
+  var aviso=temHist
+    ? "Excluir "+txt(f.empresa)+" da lista de fornecedores?\n\nEle tem histórico ("+nOrc+" orçamento(s), "+nObra+" vínculo(s) com obra, "+nOc+" ocorrência(s)). "+
+      "Para não perder esse histórico nas obras e nos preços, ele sai da lista e do PDF, mas os registros antigos continuam."
+    : "Excluir "+txt(f.empresa)+" de vez?\n\nApaga o cadastro, as regiões e os comentários. Não dá para desfazer.";
+  if(!confirm(aviso)) return;
+  if(btn){ btn.disabled=true; btn.textContent="Excluindo…"; }
+  try{
+    if(temHist){
+      engOk(await sb.from("eng_fornecedores").update({ativo:false}).eq("id",id));
+    } else {
+      engOk(await sb.from("eng_fornecedor_regioes").delete().eq("fornecedor_id",id));
+      engOk(await sb.from("eng_fornecedor_comentarios").delete().eq("fornecedor_id",id));
+      var r=await sb.from("eng_fornecedores").delete().eq("id",id).select("id");
+      if(r.error || !r.data || !r.data.length){   // ligado a outra tabela: só tira da lista
+        engOk(await sb.from("eng_fornecedores").update({ativo:false}).eq("id",id));
+      }
+    }
+    pjFecharFicha(); await engRecarregar();
+  }catch(e){
+    if(btn){ btn.disabled=false; btn.textContent="Excluir fornecedor"; }
+    alert("Não deu certo: "+(e&&e.message?e.message:e));
+  }
+}
+
+/* PDF com o status atual de cada fornecedor (respeita os filtros da aba, ex.: só Disponível) */
+function engFornPdf(){
+  var todos=engFornAtivos().map(engFornInfo), L=engFornFiltrados(todos);
+  var fsit=document.getElementById("engFornSit"), fserv=document.getElementById("engFornServ"), freg=document.getElementById("engFornReg");
+  var filtros=[fserv.value?fserv.options[fserv.selectedIndex].text:"", freg.value||"", fsit.value?fsit.options[fsit.selectedIndex].text:""].filter(Boolean);
+  var ROT={ok:"Nota ok",lot:"Nota ok",obs:"Em observação",novo:"Novo · sem nota"};
+  var COR={ok:"#3B8C6E",lot:"#3B8C6E",obs:"#C2554F",novo:"#7A8790"};
+  var DROT={vaga:"Com vaga livre",lot:"Lotado",def:"Cota a definir"}, DCOR={vaga:"#3B8C6E",lot:"#D19A2E",def:"#7A8790"};
+  var cont={vaga:0,lot:0,def:0}; L.forEach(function(x){ cont[engDispForn(x)]++; });
+  var hoje=new Date().toLocaleDateString("pt-BR");
+  var linhas=L.map(function(x){
+    var f=x.f,t=x.tot,sit=engSituacaoForn(x)[1];
+    var ocup=(t.obras_ativas_total!=null?t.obras_ativas_total:0)+(t.max_obras_total!=null?" de "+t.max_obras_total:"");
+    var slots=t.max_obras_total==null||t.slots_livres_total==null?"—":String(t.slots_livres_total);
+    return '<tr><td><b>'+engEsc(f.empresa)+'</b>'+(f.codigo?' <span class="cod">'+engEsc(f.codigo)+'</span>':'')+(f.homologado?' <span class="cod">Homologado</span>':'')+
+      (f.contato||f.telefone?'<div class="sub">'+engEsc([f.contato,f.telefone].filter(Boolean).join(" · "))+'</div>':'')+'</td>'+
+      '<td>'+engVal(x.serv.join(", "))+'</td><td>'+engVal(x.reg.join(", "))+'</td>'+
+      '<td class="n">'+engEsc(ocup)+'</td><td class="n">'+engEsc(slots)+'</td>'+
+      '<td class="n">'+(x.nota==null?"—":engNum(x.nota,1))+'</td><td class="n">'+x.ocs.length+'</td>'+
+      '<td><span class="st" style="background:'+DCOR[engDispForn(x)]+'">'+DROT[engDispForn(x)]+'</span></td>'+
+      '<td><span class="st2" style="color:'+COR[sit]+';border-color:'+COR[sit]+'">'+ROT[sit]+'</span></td></tr>';
+  }).join("");
+  var css='@page{size:A4 landscape;margin:12mm}body{font-family:Arial,Helvetica,sans-serif;color:#1d2b30;font-size:11px;margin:0}'+
+    'h1{font-size:18px;color:#15616D;margin:0 0 2px}.top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #15616D;padding-bottom:8px;margin-bottom:10px}'+
+    '.meta{color:#66757c;font-size:11px}.cards{display:flex;gap:8px;margin:0 0 12px}.card{flex:1;border:1px solid #dfe5e8;border-radius:8px;padding:8px 10px}'+
+    '.card .k{font-size:10px;color:#66757c;text-transform:uppercase;letter-spacing:.04em}.card .v{font-size:20px;font-weight:700;margin-top:2px}'+
+    'table{width:100%;border-collapse:collapse}th{background:#15616D;color:#fff;text-align:left;padding:6px;font-size:10px;text-transform:uppercase;letter-spacing:.03em}'+
+    'td{padding:6px;border-bottom:1px solid #e6ebed;vertical-align:top}tr{page-break-inside:avoid}td.n,th.n{text-align:center}'+
+    '.sub{color:#66757c;font-size:10px;margin-top:2px}.cod{display:inline-block;border:1px solid #cfd8dc;border-radius:10px;padding:0 6px;font-size:9px;color:#4b5a60;margin-left:4px}'+
+    '.st{display:inline-block;color:#fff;border-radius:10px;padding:2px 8px;font-size:10px;font-weight:700;white-space:nowrap}'+
+    '.st2{display:inline-block;border:1px solid;border-radius:10px;padding:1px 7px;font-size:10px;font-weight:700;white-space:nowrap}'+
+    '.rod{margin-top:10px;color:#66757c;font-size:9.5px;line-height:1.5}';
+  var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Status dos fornecedores - '+hoje+'</title><style>'+css+'</style></head><body>'+
+    '<div class="top"><div><h1>Status dos fornecedores · Engenharia Fast Tennis</h1><div class="meta">'+
+      (filtros.length?"Filtro: "+engEsc(filtros.join(" · ")):"Todos os fornecedores ativos")+'</div></div><div class="meta">Emitido em '+hoje+'</div></div>'+
+    '<div class="cards"><div class="card"><div class="k">Fornecedores</div><div class="v">'+L.length+'</div></div>'+
+      ['vaga','lot','def'].map(function(k){ return '<div class="card"><div class="k">'+DROT[k]+'</div><div class="v" style="color:'+DCOR[k]+'">'+cont[k]+'</div></div>'; }).join("")+'</div>'+
+    '<table><thead><tr><th>Fornecedor</th><th>Serviços</th><th>Regiões</th><th class="n">Obras ativas</th><th class="n">Slots livres</th><th class="n">Nota</th><th class="n">Ocorrências</th><th>Disponibilidade</th><th>Situação</th></tr></thead><tbody>'+
+    (linhas||'<tr><td colspan="9" style="padding:16px;color:#66757c">Nenhum fornecedor com esses filtros.</td></tr>')+'</tbody></table>'+
+    '<div class="rod">Disponibilidade: com vaga livre = obras ativas abaixo do máximo de obras do fornecedor · lotado = sem vaga · cota a definir = máximo de obras não cadastrado. '+
+      'Situação: nota ok = nota a partir de 3,5 · em observação = nota abaixo de 3,5 · novo = ainda sem nota. '+
+      'Obras ativas = obras em execução ou fase final, sobre o máximo de obras do fornecedor.</div></body></html>';
+  var w=window.open("","_blank"); if(!w){ alert("Libere as janelas pop-up do navegador para gerar o PDF."); return; }
+  w.document.write(html); w.document.close(); w.focus(); setTimeout(function(){ w.print(); },300);
+}
 var _engAbrirOrcBase=engAbrirOrc;
 engAbrirOrc=function(id){ _engAbrirOrcBase(id);
   var o=ENG.d.orc.find(function(x){ return String(x.id)===String(id); }); if(!o) return;

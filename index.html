@@ -6309,6 +6309,16 @@ async function engExcluirForn(id,btn){
   }
 }
 
+/* texto padrão de responsabilidades: sai sempre no PDF da lista de fornecedores */
+var ENG_FORN_CLAUSULA=[
+  ["","A mera indicação, referência, sugestão, recomendação ou compartilhamento de contato de profissionais, empresas, fornecedores, prestadores de serviços ou terceiros em geral, realizada pela Franqueadora ou por quaisquer pessoas a ela vinculadas, não constitui, para qualquer finalidade, homologação, credenciamento, chancela, endosso, certificação, garantia ou assunção, ainda que indireta, de responsabilidade."],
+  ["Parágrafo primeiro","Somente serão considerados formalmente homologados os profissionais, empresas, fornecedores ou prestadores de serviços que constarem, de forma expressa e inequívoca, na Circular de Oferta de Franquia ou em outro meio oficial de comunicação da Franqueadora, não produzindo qualquer efeito de homologação declarações informais, tratativas, comunicações isoladas ou simples histórico de relacionamento com a rede."],
+  ["Parágrafo segundo","A contratação de terceiros meramente indicados, referenciados, sugeridos ou recomendados será sempre realizada em nome próprio, por conta e risco exclusivos do Franqueado, a quem caberá, com exclusividade, verificar a capacidade técnica, operacional, financeira e a regularidade jurídica do contratado, bem como fiscalizar a execução contratual e exigir o cumprimento das obrigações assumidas."],
+  ["Parágrafo terceiro","A Franqueadora não responderá, em nenhuma hipótese, nem direta nem indiretamente, nem solidária nem subsidiariamente, por atos, omissões, inadimplementos, vícios, defeitos, atrasos, falhas, prejuízos, danos, lucros cessantes, penalidades ou quaisquer outros ônus decorrentes da atuação de terceiros meramente indicados, referenciados, sugeridos ou recomendados."],
+  ["Parágrafo quarto","A homologação formal, quando existente, terá alcance estritamente limitado ao reconhecimento, pela Franqueadora, de que o terceiro, no momento de sua divulgação oficial, atendia a critérios internos de conveniência ou aderência ao sistema de franquia, não implicando garantia de qualidade, preço, prazo, disponibilidade, desempenho, resultado ou adimplemento, nem importando assunção, pela Franqueadora, de qualquer obrigação perante o Franqueado ou terceiros."],
+  ["Parágrafo quinto","Ainda que se trate de terceiro formalmente homologado, a Franqueadora não responderá por obrigações de dar, fazer, não fazer, entregar, substituir, reparar, indenizar ou reembolsar decorrentes da contratação, execução ou inadimplemento do respectivo terceiro, permanecendo tais responsabilidades integralmente circunscritas à relação mantida entre o Franqueado e o contratado."],
+  ["Parágrafo sexto","Para todos os fins de direito, a mera indicação, referência, sugestão ou recomendação não se confunde, nem produz qualquer efeito jurídico equivalente, à homologação formal, não podendo ser invocada como fundamento para atribuição de responsabilidade à Franqueadora."]
+];
 /* PDF com o status atual de cada fornecedor (respeita os filtros da aba, ex.: só Disponível) */
 function engFornPdf(){
   var todos=engFornAtivos().map(engFornInfo), L=engFornFiltrados(todos);
@@ -6340,7 +6350,9 @@ function engFornPdf(){
     '.sub{color:#66757c;font-size:10px;margin-top:2px}.cod{display:inline-block;border:1px solid #cfd8dc;border-radius:10px;padding:0 6px;font-size:9px;color:#4b5a60;margin-left:4px}'+
     '.st{display:inline-block;color:#fff;border-radius:10px;padding:2px 8px;font-size:10px;font-weight:700;white-space:nowrap}'+
     '.st2{display:inline-block;border:1px solid;border-radius:10px;padding:1px 7px;font-size:10px;font-weight:700;white-space:nowrap}'+
-    '.rod{margin-top:10px;color:#66757c;font-size:9.5px;line-height:1.5}';
+    '.rod{margin-top:10px;color:#66757c;font-size:9.5px;line-height:1.5}'+
+    '.cl{margin-top:16px;border:1px solid #dfe5e8;border-radius:8px;padding:10px 14px;page-break-inside:auto}.cl h2{font-size:13px;color:#15616D;margin:0 0 6px}'+
+    '.cl p{margin:0 0 6px;font-size:10px;line-height:1.5;text-align:justify}';
   var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Status dos fornecedores - '+hoje+'</title><style>'+css+'</style></head><body>'+
     '<div class="top"><div><h1>Status dos fornecedores · Engenharia Fast Tennis</h1><div class="meta">'+
       (filtros.length?"Filtro: "+engEsc(filtros.join(" · ")):"Todos os fornecedores ativos")+'</div></div><div class="meta">Emitido em '+hoje+'</div></div>'+
@@ -6350,7 +6362,10 @@ function engFornPdf(){
     (linhas||'<tr><td colspan="9" style="padding:16px;color:#66757c">Nenhum fornecedor com esses filtros.</td></tr>')+'</tbody></table>'+
     '<div class="rod">Disponibilidade: com vaga livre = obras ativas abaixo do máximo de obras do fornecedor · lotado = sem vaga · cota a definir = máximo de obras não cadastrado. '+
       'Situação: nota ok = nota a partir de 3,5 · em observação = nota abaixo de 3,5 · novo = ainda sem nota. '+
-      'Obras ativas = obras em execução ou fase final, sobre o máximo de obras do fornecedor.</div></body></html>';
+      'Obras ativas = obras em execução ou fase final, sobre o máximo de obras do fornecedor.</div>'+
+    '<div class="cl"><h2>Cláusula de Limitação de Responsabilidade</h2>'+
+      ENG_FORN_CLAUSULA.map(function(c){ return '<p>'+(c[0]?'<b>'+c[0]+':</b> ':'<b>Cláusula de limitação de responsabilidade por fornecedores e terceiros:</b> ')+engEsc(c[1])+'</p>'; }).join("")+
+    '</div></body></html>';
   var w=window.open("","_blank"); if(!w){ alert("Libere as janelas pop-up do navegador para gerar o PDF."); return; }
   w.document.write(html); w.document.close(); w.focus(); setTimeout(function(){ w.print(); },300);
 }

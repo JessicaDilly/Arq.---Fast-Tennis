@@ -623,9 +623,10 @@ ul.prev .muted{color:var(--muted);font-size:11px}
       cada responsável carrega as <b>horas cheias</b> da tarefa (reunião de 1h com duas pessoas ocupa 1h de cada uma).
     </div>
     <div class="grid">
-      <div class="panel col4"><div class="person" id="pessoa-JESSICA"></div></div>
-      <div class="panel col4"><div class="person" id="pessoa-POLLYANA"></div></div>
-      <div class="panel col4"><div class="person" id="pessoa-BRUNA"></div></div>
+      <div class="panel col3"><div class="person" id="pessoa-JESSICA"></div></div>
+      <div class="panel col3"><div class="person" id="pessoa-POLLYANA"></div></div>
+      <div class="panel col3"><div class="person" id="pessoa-ALLANA"></div></div>
+      <div class="panel col3"><div class="person" id="pessoa-TAUE"></div></div>
       <div class="panel col6"><h3>Entregas por etapa no período (equipe)</h3><div class="chart-wrap"><canvas id="chEntregasFase"></canvas></div></div>
       <div class="panel col6"><h3>Carga de horas por etapa</h3><div class="chart-wrap"><canvas id="chHoras"></canvas></div></div>
     </div>
@@ -1769,6 +1770,9 @@ const STOP=new Set(("a o e de da do das dos em no na nos nas um uma uns umas par
  "projeto projetos indicado indicada indicando indicam indica representado representada representadas representados "+
  "encontrei existe ficam fica ficarao mesmo mesma outro outra deve devera precisa ainda apenas tambem sobre entre "+
  "pelo pela nele nela isso este esse essa aquele aquela dois tres esta estao").split(" "));
+/* cards do menu Equipe (Bruna oculta aqui; segue nos demais cálculos) */
+const EQUIPE_CARDS=[{key:"JESSICA",nome:"Jessica",foto:"JESSICA.png",ini:"JE"},{key:"POLLYANA",nome:"Pollyana",foto:"POLLYANA.png",ini:"PO"},
+  {key:"ALLANA",nome:"Allana",foto:"ALLANA.png",ini:"AL"},{key:"TAUE",nome:"Tauê",foto:"TAUE.png",ini:"TA"}];
 const PESSOAS=[{key:"JESSICA",nome:"Jessica",foto:"JESSICA.png",ini:"JE"},{key:"POLLYANA",nome:"Pollyana",foto:"POLLYANA.png",ini:"PO"},{key:"BRUNA",nome:"Bruna",foto:"BRUNA.png",ini:"BR"}];
 let DADOS={},COL={},charts={};
 const hoje=new Date(); let calRef={y:hoje.getFullYear(),m:hoje.getMonth()};
@@ -1787,7 +1791,7 @@ function escAspas(s){return String(s==null?"":s).split('"').join("&quot;");}
       o que faz funcionar mesmo com um separador que eu não previ.
    Regra da equipe: quem divide a tarefa carrega as horas cheias.
    Nada de regex aqui: barra dentro de regex quebra o template do Apps Script. */
-const RESP_CONHECIDOS=["JESSICA","POLLYANA","BRUNA","HELOISA","ENGENHARIA","FRANQUEADO","FRANQUEADORA"];
+const RESP_CONHECIDOS=["JESSICA","POLLYANA","BRUNA","ALLANA","TAUE","HELOISA","ENGENHARIA","FRANQUEADO","FRANQUEADORA"];
 function respsDe(v){
   const bruto=txt(v); if(!bruto) return [];
   let s=bruto;
@@ -2902,7 +2906,7 @@ function render(){
   const Tdone=(DADOS.TAREFAS||[]).filter(r=>txt(G(r,ct.status))==="Concluído"&&(!f.ano||txt(G(r,ct.anoFim))===f.ano)&&(!f.mes||txt(G(r,ct.mesFim))===f.mes));
   const ant=mesAnterior(f);
   const Tant=(DADOS.TAREFAS||[]).filter(r=>txt(G(r,ct.status))==="Concluído"&&txt(G(r,ct.anoFim))===ant.ano&&txt(G(r,ct.mesFim))===ant.mes);
-  PESSOAS.forEach(p=>{
+  EQUIPE_CARDS.forEach(p=>{
     const meus=Tdone.filter(r=>temResp(G(r,ct.resp),p.key) && EXCL_PESSOA.indexOf(KEY(G(r,ct.etapa)))<0);
     const qtd=meus.length, meta=metaPessoa(p.key,f);
     const qAnt=Tant.filter(r=>temResp(G(r,ct.resp),p.key) && EXCL_PESSOA.indexOf(KEY(G(r,ct.etapa)))<0).length;
@@ -2916,7 +2920,8 @@ function render(){
     const ents=Object.entries(ec).sort((a,b)=>b[1]-a[1]).slice(0,6), mx=ents.length?ents[0][1]:1;
     const brk=ents.length?`<div class="brk"><div class="ttl">Entregas por etapa</div>${ents.map(([et,n])=>`<div class="row"><span class="nm" title="${et}">${cap(et)}</span><span class="bw"><span class="bf" style="width:${Math.round(n/mx*100)}%"></span></span><span class="ct">${n}</span></div>`).join("")}</div>`:`<div class="brk"><div class="ttl" style="opacity:.6">Sem entregas no período</div></div>`;
 
-    document.getElementById("pessoa-"+p.key).innerHTML=
+    const elP=document.getElementById("pessoa-"+p.key); if(!elP) return;
+    elP.innerHTML=
       `<div class="avatar"><img src="${p.foto}" alt="" onerror="this.remove()">${p.ini}</div>
        <div class="nome">${p.nome}</div><div class="big">${qtd}</div><div class="sub">Entregas concluídas</div>${trend}${prog}${brk}`;
   });

@@ -650,9 +650,9 @@ ul.prev .muted{color:var(--muted);font-size:11px}
       <div class="section-title">Projeção anual da carteira</div>
       <div class="grid"><div class="panel col12">
         <div style="font-size:12px;color:var(--muted);margin:-2px 0 12px;line-height:1.6">
-          Ancorada nos <b id="pjBase">—</b> projetos em andamento HOJE (fecha o mês vigente com esse número).
-          Meses passados mostram o histórico <b>real</b> reconstruído; meses futuros projetam a partir de hoje
-          com a <b>meta</b> (12 entregas, 10 entradas por mês).
+          Meses passados contam, mês a mês, os projetos <b>realmente</b> em andamento pelas datas de cada projeto
+          (início real, entrega, cancelamento ou pausa). O mês vigente fecha com os <b id="pjBase">—</b> projetos em andamento hoje;
+          meses futuros projetam a partir daí com a <b>meta</b> cadastrada (padrão 12 entregas, 10 entradas por mês).
         </div>
         <div class="scroll"><table class="plan projT" id="tblProj"></table></div>
         <div id="projResumo" style="margin-top:10px;font-size:13px"></div>
@@ -3108,28 +3108,46 @@ function desenharPlanMetas(f, g, proj, ano){
   }).length;
   document.getElementById("pjBase").textContent=andamentoHoje;
 
-  // Ancorado nos projetos em andamento HOJE (fim do mês vigente).
-  // Passado: reconstrói para trás (saldo fim do mês = saldo do mês seguinte - entradas(seg) + entregas(seg)).
-  // Futuro: projeta para frente a partir de hoje com a meta.
-  var linhas=new Array(12);
-  // saldo no FIM do mês vigente = andamentoHoje
-  linhas[mesCorrente]={mes:mesCorrente, entregas:entReais[mesCorrente], entradas:entrReais[mesCorrente],
-                       saldo:andamentoHoje, inicial:andamentoHoje - entrReais[mesCorrente] + entReais[mesCorrente], futuro:false};
-  // meses PASSADOS (para trás)
-  for(var m2=mesCorrente-1; m2>=0; m2--){
-    var saldoSeguinte=linhas[m2+1].inicial;   // início do mês seguinte = fim deste mês
-    var ent=entReais[m2], sai=entrReais[m2];
-    var saldoFim=saldoSeguinte;
-    var inicial=saldoFim - sai + ent;
-    linhas[m2]={mes:m2, entregas:ent, entradas:sai, saldo:saldoFim, inicial:inicial, futuro:false};
+  // Meses REAIS (até o mês vigente): contagem DIRETA pelas datas de cada projeto, mês a mês
+  //   em andamento no dia D = início real < D e (sem data de saída ou saída >= D)
+  //   saída = fim real (CONCLUÍDO = entrega) ou, para CANCELADO/PAUSADO, fim real / última data das tarefas / início real.
+  //   (antes a tabela reconstruía para trás a partir de hoje e não descontava cancelados/pausados,
+  //    o que deixava os meses anteriores com menos projetos do que realmente havia em andamento)
+  // Meses FUTUROS: projeta a partir do saldo real do mês vigente com as metas.
+  var ct2=COL.TAREFAS||{}, ultTarefa={};
+  (DADOS.TAREFAS||[]).forEach(function(t){
+    var idp=String(G(t,ct2.idProj)||"");
+    [G(t,ct2.fimReal),G(t,ct2.iniReal)].forEach(function(v){ var d=pdate(v); if(d && (!ultTarefa[idp] || d>ultTarefa[idp])) ultTarefa[idp]=d; });
+  });
+  var prj=[];
+  P.forEach(function(r){
+    var fase=KEY(G(r,c.fase)), ini=pdate(G(r,c.iniReal)); if(!ini) return;
+    var fim=pdate(G(r,c.fimReal)), tipo="aberto";
+    if(fase.indexOf("CONCLU")>=0) tipo="entrega";
+    else if(fase.indexOf("CANCEL")>=0 || fase.indexOf("PAUS")>=0){ tipo="outra"; if(!fim) fim=ultTarefa[String(G(r,c.id)||"")]||ini; }
+    else fim=null;                       // ainda em andamento (fim real de tarefa isolada não encerra o projeto)
+    prj.push({ini:ini, fim:fim, tipo:tipo});
+  });
+  function ativosEm(d){ return prj.filter(function(p){ return p.ini<d && (!p.fim || p.fim>=d); }).length; }
+  var linhas=new Array(12), A=+ano;
+  for(var m2=0; m2<=mesCorrente; m2++){
+    var dA=new Date(A,m2,1), dB=new Date(A,m2+1,1);
+    var noMes=function(d){ return d && d>=dA && d<dB; };
+    linhas[m2]={mes:m2, futuro:false,
+      inicial: ativosEm(dA),
+      entradas: prj.filter(function(p){return noMes(p.ini);}).length,
+      entregas: prj.filter(function(p){return p.tipo==="entrega" && noMes(p.fim);}).length,
+      outras:   prj.filter(function(p){return p.tipo==="outra" && noMes(p.fim);}).length};
+    linhas[m2].saldo = linhas[m2].inicial + linhas[m2].entradas - linhas[m2].entregas - linhas[m2].outras;
   }
-  // meses FUTUROS (para frente)
-  var andF=andamentoHoje;
+  // mês vigente fecha no andamento REAL de hoje (o que a Visão geral mostra)
+  linhas[mesCorrente].saldo = (mesCorrente===hoje.getMonth() && A===hoje.getFullYear()) ? andamentoHoje : linhas[mesCorrente].saldo;
+  var andF=linhas[mesCorrente].saldo;
   for(var m3=mesCorrente+1; m3<12; m3++){
     var mm=metaMes(ano,m3+1);
     var inicialF=andF;
-    andF = inicialF - mm.entregas + mm.entradas;
-    linhas[m3]={mes:m3, entregas:mm.entregas, entradas:mm.entradas, saldo:andF, inicial:inicialF, futuro:true};
+    andF = Math.max(0, inicialF - mm.entregas + mm.entradas);
+    linhas[m3]={mes:m3, entregas:mm.entregas, entradas:mm.entradas, outras:0, saldo:andF, inicial:inicialF, futuro:true};
   }
   // tabela TRANSPOSTA: meses nas colunas, métricas nas linhas
   var mesAbrev=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
@@ -3148,15 +3166,16 @@ function desenharPlanMetas(f, g, proj, ano){
     linha_("Em andamento (início)","inicial",false)+
     linha_("Entradas","entradas",false)+
     linha_("Entregas","entregas",false)+
+    linha_("Canceladas / pausadas","outras",false)+
     linMeta+
     linha_("Saldo (fim)","saldo",true)+
     linTipo+
     '</tbody>';
-  var saldoFim=linhas[11].saldo, tendencia=saldoFim<andamentoHoje?"reduzindo":saldoFim>andamentoHoje?"acumulando":"estável";
+  var saldoIni=linhas[0].inicial, saldoFim=linhas[11].saldo;
   document.getElementById("projResumo").innerHTML=
-    'Começa com <b>'+andamentoHoje+'</b> em andamento e projeta terminar o ano com <b>'+saldoFim+'</b> ('+
-    (saldoFim<andamentoHoje?'<span style="color:var(--green)">carteira reduzindo — capacidade dá conta</span>':
-     saldoFim>andamentoHoje?'<span style="color:var(--red)">carteira acumulando — entra mais do que sai</span>':
+    'Começou o ano com <b>'+saldoIni+'</b> em andamento, hoje são <b>'+andamentoHoje+'</b> e projeta terminar o ano com <b>'+saldoFim+'</b> ('+
+    (saldoFim<saldoIni?'<span style="color:var(--green)">carteira reduzindo — capacidade dá conta</span>':
+     saldoFim>saldoIni?'<span style="color:var(--red)">carteira acumulando — entra mais do que sai</span>':
      'estável')+').';
 
   // ---- Tempo médio × alvo por padrão ----
